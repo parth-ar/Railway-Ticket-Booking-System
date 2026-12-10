@@ -1,115 +1,119 @@
-[STORAGE CAP] Captures on disk: 0.6 MB (pending 0.6 MB, uploaded 0.0 MB) / cap 512 MB
+Task: port the SWSTP Unified Edge Gateway from the legacy backend (https://solidwasteapi.scipl.info.in) to the NTIS platform backend (https://testsolidwasteapi.scipl.info.in).
 
-=== SWSTP UNIFIED SENSOR INIT ===
-[RTC] Scanning Linux kernel RTC subsystem (/sys/class/rtc)...
-[RTC] No kernel-managed RTC found matching '1-0068' in /sys/class/rtc — falling back to direct SMBus probe.
-[RTC] SMBus 1: No response from 0x68 (errno=121) — check SDA/SCL wiring and VCC (3.3 V) to RTC module.
-[RTC] ✘ DS3231 hardware NOT detected by any method.
-[RTC]   Run 'sudo i2cdetect -y 1' on the Pi:
-[RTC]     '68' → direct SMBus accessible (probe issue)
-[RTC]     'UU' → kernel holds device (check /sys/class/rtc)
-[RTC]     '--' → wiring fault or power missing
-[RTC]   Clock source: SYSTEM (Timezone: Asia/Kolkata) — software timestamps remain valid.
-[IMU] INIT FAILED — no responsive MPU sensor at 0x69 (will keep retrying)
-[IMU] MPU-6500 must have AD0 tied high (0x69); 0x68 is reserved for DS3231. (0x68 is not probed while I2C_RTC_PRESENT=True)
-[GNSS] Initializing receiver...
-[GNSS] Checking communication at 115200 baud...
-[GNSS] Receiver detected at 115200 baud.
-[GNSS] Baud rate configuration already correct.
-[GNSS] GNSS initialization successful.
-[GNSS] Configured u-blox receiver measurement rate: 5 Hz (200 ms)
-[LEDS] GPIO LED driver initialised.
+Device ID: SWSTP-AMRMC-001 (Raspberry Pi 4B, Python). Change only the backend client, auth and config layers. Do not touch GNSS parsing, camera capture, ROI, motion or litter detection, LEDs or local storage.
 
-========================================================
- SWSTP UNIFIED EDGE GATEWAY INITIALIZING (Raspberry Pi 4B)
- Backend:          https://testsolidwasteapi.scipl.info.in
- Mirror Backend:   https://testsolidwasteapi.scipl.info.in  (telemetry, evidence; raw GNSS goes ONLY here; camera excluded)
- Device ID:        SWSTP-AMRMC-001
- Raw GNSS Stream:  POST https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location @ 5.0Hz  (new API only)
- ULB ID:           ULB_MH_AMRAVATI
- Session ID:       DYNAMIC HARDWARE BIND
- Timezone:         Asia/Kolkata (IST, UTC+05:30)
- Motion Captures:  /home/solid-waste/MotionFull/swstp_edge/captures/motion
- Litter Captures:  /home/solid-waste/MotionFull/swstp_edge/captures/litter
- Litter Weights:   /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx
- Litter Trigger:   every 5.0m (GNSS only)
- Litter Detection: ENABLED
- RTC:              FALLBACK (system clock) [SYSTEM]
- IMU:              FAULT
- GNSS:             u-blox MAX-M10S reader started (/dev/serial0 @ 115200 baud)
-========================================================
-
-[SESSION LOG] Logging to: /home/solid-waste/MotionFull/swstp_edge/logs/sessions/2026-12-10_17-28-21_SWSTP-AMRMC-001.json
-[1:05:00.213440535] [8913]  INFO Camera camera_manager.cpp:340 libcamera v0.8.0+rpt20261104
-[1:05:00.236436145] [8931]  WARN CameraSensorProperties camera_sensor_properties.cpp:626 No static properties available for 'imx708_wide'
-[1:05:00.236486569] [8931]  WARN CameraSensorProperties camera_sensor_properties.cpp:628 Please consider updating the camera sensor properties database
-[1:05:00.236584789] [8931]  INFO RPI pipeline_base.cpp:1144 Using configuration file '/usr/share/libcamera/pipeline/rpi/vc4/rpi_apps.yaml'
-[1:05:00.263358258] [8931]  INFO IPAProxy ipa_proxy.cpp:184 Using tuning file /usr/share/libcamera/ipa/rpi/vc4/imx708_wide.json
-[1:05:00.268298438] [8931]  WARN CameraSensor camera_sensor_legacy.cpp:518 'imx708_wide': No sensor delays found in static properties. Assuming unverified defaults.
-[1:05:00.268902643] [8931]  INFO Camera camera_manager.cpp:223 Adding camera '/base/soc/i2c0mux/i2c@1/imx708@1a' for pipeline handler rpi/vc4
-[1:05:00.268929716] [8931]  INFO RPI vc4.cpp:445 Registered camera /base/soc/i2c0mux/i2c@1/imx708@1a to Unicam device /dev/media3 and ISP device /dev/media0
-[GNSS] Primary GNSS stream locked: u-blox MAX-M10S on /dev/serial0 @ 115200 baud
-[IMX708] Libcamera native auto-detection active (standard rpicam-hello behavior).
-[1:05:00.280696338] [8913]  INFO Camera camera.cpp:1216 configuring streams: (0) 960x540-BGR888/SMPTE170M/Rec709/None/Full (1) 4608x2592-SRGGB10_CSI2P/RAW
-[1:05:00.281220657] [8931]  INFO RPI vc4.cpp:620 Sensor: /base/soc/i2c0mux/i2c@1/imx708@1a - Selected sensor format: 4608x2592-SRGGB10_1X10/RAW - Selected unicam format: 4608x2592-pRAA/RAW
-[IMX708] Dynamic AWB mode updated to: AUTO (runtime ISP update, no camera restart)
-[IMX708] Initialized successfully (960x540 @ 30.0 fps, PDAF: continuous, AWB: Auto, RB swap: True)
-[CAMERA] Active: imx708_wide (Camera Module 3) on 'imx708' (960x540 @ 30.0 FPS | Autofocus: Continuous (PDAF))
-[POWER] Power & Battery supervisor thread running.
-
-=================================================================
- [HARDWARE] GPS MODULE (MAX-M10S) -> STREAM DETECTED
-            u-blox MAX-M10S NMEA serial stream active.
-=================================================================
-
-[ROI] Restored Area of Interest (4 pts) from /home/solid-waste/MotionFull/swstp_edge/roi_polygon.json
-[ROI] Same polygon used as Area of Disinterest for litter detection.
-[LOCATION AUDIT] Logging every live_location packet to /home/solid-waste/MotionFull/swstp_edge/logs/location_audit/2026-12-10_17-28-22_SWSTP-AMRMC-001.csv
-[RAW GNSS STREAM] Worker started @ 5.0 Hz -> https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location (new API only; old API not used)
-[RAW GNSS STREAM] No GNSS fix (NO_FIX, 0 sats) - holding location uploads until a fix (skipped so far: 1)
-[LEDS] Boot splash complete.
-[IMU] Unavailable (no responsive MPU sensor at 0x69; MPU-6500 must have AD0 tied high (0x69); 0x68 is reserved for DS3231.) — retrying every 5s (attempt 1)
-[RTC] DS3231 still not responding — retrying every 10s (attempt 1).
-qt.qpa.plugin: Could not find the Qt platform plugin "wayland" in "/home/solid-waste/MotionFull/swstp_edge/venv/lib/python3.13/site-packages/cv2/qt/plugins"
-[SETUP] Entering startup ROI/AoD configuration screen.
-[SETUP] Press Enter/Space to use saved polygon, or draw a new one.
-
-[ROI/AoD SETUP] Startup polygon configuration:
-  Setup display: 1280×720  (camera capture: 960×540)
-  The same polygon is used as Motion ROI and Litter AoD.
-  • Left-click  : place a new point
-  • Right-click : undo last point
-  • C key       : clear and start fresh
-  • W key       : cycle AWB white balance mode (Auto → Daylight → Cloudy → Indoor → Fluorescent)
-  • V key       : toggle Red/Blue color channel swap
-  • Enter/Space : confirm new polygon (need ≥3 pts), or keep saved polygon
-  • Esc         : skip — use current saved polygon as-is
+Current failure (from the device log):
 
 
-=================================================================
- [HARDWARE] AUTH FAILED -> REJECTED
-            Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
-=================================================================
+[HARDWARE] AUTH FAILED -> REJECTED  Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
+[AUTH HOLD] Evidence upload waiting ... backend rejected device (HTTP 401)
+[AUTH NOTE] Device not yet bound to an online session ... Retrying every 10s.
+[RAW GNSS STREAM] -> POST https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location
+[RAW GNSS STREAM] No GNSS fix (NO_FIX, 0 sats) - holding location uploads until a fix
+Step 0: Map the legacy contract first (report before editing)
+Search the codebase for the auth / session-bind / "online session" call and every place a backend URL is built. Produce a table with:
 
-[AUTH HOLD] Evidence upload waiting: Device 'SWSTP-AMRMC-001' — backend rejected device (HTTP 401). Captures remain safely in local backup.
-[ROI/AoD SETUP] Using saved polygon (4 pts). Proceeding.
-[SETUP] ROI/AoD confirmed: 4 pts. Starting detection loop.
+endpoint, method, headers (API key, bearer token, signature) and body;
+how any returned session ID or token is stored and reused;
+which features are gated on the bind succeeding.
+Show this table before making changes. Sections 1–5 replace it.
 
-[LITTER] Engine initializing — weights: /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx
-[LITTER] Distance trigger: 5.0m (GNSS only | clock fallback disabled) | Output: /home/solid-waste/MotionFull/swstp_edge/captures/litter
-[INIT] Unified Edge Gateway running.
-  Controls: [t] Toggle Camera | [r] Plot ROI/AoD | [v] Toggle Colors | [c] Clear | [q] Quit
+1. Authentication model change (main fix for the 401)
+The new backend has no device login, token issuance or session-bind endpoint. Every endpoint the device needs is anonymous. The 401 comes from the legacy bind call hitting an endpoint that doesn't serve devices.
 
-[LEDS] System READY: Camera & motion engine running.
-[LITTER TRIGGER] ⚠️  GNSS hardware fix lost. Distance trigger paused (clock fallback disabled).
-[DETECTOR] Loaded /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx via ONNX Runtime (CPU, 4 threads)
-[LITTER] YOLO model loaded and ready.
+Remove the session-bind handshake as a gate. Location, camera and other uploads must never wait for a session or token. Remove the AUTH HOLD / AUTH NOTE gating, or set the state permanently to "bound".
+Stop sending session IDs and bearer tokens to the new backend. They're ignored on the device endpoints, so this is tidiness rather than a fix.
+Replace "bind" with a binding probe (read-only, safe to repeat): GET /api/devices/SWSTP-AMRMC-001/live_location
+200: the device is mapped to a vehicle and a live-status row exists. Treat as BOUND.
+404 with body {"device_id":..., "fix":false, "status":"NO_FIX"}: either the device isn't mapped server-side, or it's mapped but has no live row yet. Treat as UNBOUND, non-blocking. Keep posting location anyway, because the first successful post creates the live row. Re-probe every 60 s.
+429: the server rate limiter is on. Reduce the request rate (see section 4) and back off.
+Any other status: network or server problem. Use exponential backoff.
+Optional device key, for forward compatibility. Read DEVICE_API_KEY from config. If it's set, send the header X-Device-ApiKey: <key>, only on /api/telemetry/ingest and /api/telemetry/ingest-batch. The server doesn't enforce it today. If enforcement is turned on later, a wrong key does not return 401. It returns HTTP 200 with "rejectedCount" > 0 and an errors entry Unauthorized device key for '<id>'. Detect that case explicitly.
+2. Base URL and mirror
+Set BACKEND = https://testsolidwasteapi.scipl.info.in. Make it one config value so switching back to production is a one-line change.
+The mirror backend is now the same host. Disable the mirror so packets aren't sent twice.
+3. Endpoint mapping (legacy → new)
+Function	New endpoint	Auth	Notes
+Session bind / auth	none; use the probe in section 1.3	—	Remove the gate
+Raw GNSS / live location	POST /api/devices/{deviceId}/live_location	none	Path change: add /devices/. /api/{deviceId}/live_location doesn't exist (404).
+Telemetry, single (alternative)	POST /api/telemetry/ingest	optional X-Device-ApiKey	Same body. Returns {acceptedCount, rejectedCount, errors}.
+Telemetry, batch (alternative)	POST /api/telemetry/ingest-batch, body {"packets":[...]}	optional X-Device-ApiKey	Use this to send 5 Hz data as one request every 1–2 s
+Camera live frames	POST /api/camera/{deviceId}/frame	none	Raw JPEG body
+Camera viewer demand	GET /api/camera/{deviceId}/stream/status	none	Returns {"streaming": true/false}
+Evidence (motion and litter captures)	no equivalent yet	—	Keep the local backup and queue. Never block on it. Log "evidence endpoint not available on NTIS backend".
+Report any legacy endpoint found in Step 0 that has no row here as UNMAPPED. Don't invent a URL for it.
 
-=================================================================
- [HARDWARE] AUTH FAILED -> REJECTED
-            Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
-=================================================================
+4. Live location payload and rate
+Keys must be camelCase names. Case doesn't matter, but snake_case and short keys are silently ignored.
 
 
-[AUTH NOTE] Device 'SWSTP-AMRMC-001' not yet bound to an online session: backend rejected device (HTTP 401) Retrying every 10s.
-
+{
+  "deviceId": "SWSTP-AMRMC-001",
+  "latitude": 20.93741,
+  "longitude": 77.77962,
+  "altitudeMeters": 342.1,
+  "speedKmh": 12.4,
+  "headingDegrees": 87.0,
+  "gpsOnline": true,
+  "isGpsFixValid": true,
+  "satelliteCount": 11,
+  "cameraOnline": true,
+  "ignitionStatus": true,
+  "batteryVoltage": 12.6,
+  "deviceHealth": "Good",
+  "timestamp": "2026-12-10T17:28:22.123+05:30"
+}
+Rename legacy keys:
+lat → latitude
+lon / lng → longitude
+speed / speed_kmh → speedKmh
+course_deg / heading → headingDegrees
+altitude / altitude_m → altitudeMeters
+fix → isGpsFixValid
+sats → satelliteCount
+device_id → deviceId
+Critical: if latitude or longitude is missing or misnamed, the server stores 0,0 with no error, because 0 is in the valid range. Add a client-side guard: never send a packet without both keys, and never send one without a valid fix.
+timestamp must be ISO-8601 with an offset (+05:30 or Z). A timestamp without an offset is read in the server's local timezone.
+Responses on /api/devices/{id}/live_location:
+200: accepted. The body is the live record, in both snake_case and camelCase.
+404 "No active solid waste vehicle matched": device not mapped. Handle it like UNBOUND in section 1.3.
+400: coordinates out of range or malformed JSON. Drop the packet and log it.
+Rate:
+Each post to live_location is a synchronous database write. Send 1 Hz, or batch the 5 Hz samples through /api/telemetry/ingest-batch every 1–2 s.
+Keep total requests from the device (location + camera + probes) under 100 per minute. If the server's rate limiter is on, that's the per-IP limit, and going over it returns 429.
+5. Camera frames
+Send POST /api/camera/SWSTP-AMRMC-001/frame with header Content-Type: image/jpeg.
+The body is the raw JPEG. It must start with FF D8 FF and be under 2 MB.
+960×540 at quality ~70.
+Poll GET /api/camera/SWSTP-AMRMC-001/stream/status every 5 s. Upload frames only while "streaming": true. That means a dashboard viewer is watching, and it keeps you inside the request budget.
+While streaming, 1–2 fps keeps the total under 100 requests per minute.
+If the backend team confirms the rate limiter is off, raise it to 3–5 fps.
+403 UNREGISTERED_DEVICE is a server-side mapping problem: the vehicle's ExternalDeviceId doesn't match. It isn't a credential failure. Log it and retry every 60 s.
+The device ID in the URL must be exactly SWSTP-AMRMC-001. The camera check compares the full string with no normalisation, so dashes matter.
+6. Status code handling to implement
+Code	Meaning on the new backend	Device action
+200	OK (for ingest, also check rejectedCount)	continue
+400	bad payload	drop and log
+403	camera device not registered (mapping)	log, retry every 60 s
+404	device not mapped, or no live row yet	keep posting location, re-probe every 60 s
+429	rate limit (100 requests/min per IP when enabled)	halve the request rate, back off
+401	can't come from any endpoint in section 3	log the full URL, the response headers and the body. Classify it: WWW-Authenticate: Bearer header = a legacy URL hit a JWT-protected endpoint (not ported); JSON body "Unauthorized access" = server-side exception; HTML page = IIS authentication
+5xx / timeout	server or proxy	exponential backoff, keep the local queue
+7. Prerequisites outside the device (don't code these, confirm them with the backend team)
+SWM.DeviceRegistry: DeviceCode = 'SWSTP-AMRMC-001', IsActive = 1, MarkedForDeletion = 0. This is already done.
+An active SWM.VehicleAssignment linking that device to the vehicle (IsActive = 1, AssignedTo NULL, MarkedForDeletion = 0).
+SWM.VehicleMaster.IsActive = 1 for that vehicle.
+SWM.VehicleMaster.ExternalDeviceId = 'SWSTP-AMRMC-001'. Only the camera needs this; location works through VehicleAssignment.
+Whether RateLimiting:Enabled is on for the deployed backend.
+Pre-flight check: GET https://testsolidwasteapi.scipl.info.in/api/devices/SWSTP-AMRMC-001/live_location must return 200, or a 404 with "status":"NO_FIX". A 401 or HTML response means the deployed build differs from the expected one. Stop and report.
+8. Hardware notes (not blocking the port, but blocking data)
+GNSS has 0 satellites. The device holds every location upload until it gets a fix, so even with all the fixes above nothing posts until the antenna has a clear sky view. Test outdoors.
+The RTC DS3231 isn't detected at 0x68. Check SDA, SCL and 3.3 V. Enable NTP so the system clock and the timestamps are correct.
+The MPU-6500 isn't detected at 0x69. Tie AD0 high.
+9. Acceptance criteria
+The boot log has no AUTH FAILED, AUTH HOLD or AUTH NOTE lines. The probe logs BOUND (200), or UNBOUND (404), and uploads continue either way.
+After a GNSS fix, the location audit CSV shows HTTP 200 for each POST /api/devices/SWSTP-AMRMC-001/live_location. No packet has 0,0 coordinates and every timestamp has an offset.
+Total device requests stay under 100 per minute, and there are no 429s.
+With a viewer open on the dashboard, stream/status returns true and frame posts return 200 with "stored": true. With no viewer, no frames are sent.
+Evidence captures queue locally and never block other uploads.
+Deliver a summary: each legacy endpoint, its replacement, anything left UNMAPPED, and the config keys you changed.
