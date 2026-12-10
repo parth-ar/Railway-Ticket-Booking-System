@@ -1,4 +1,115 @@
-sudo apt update
-sudo apt install -y python3-picamera2 python3-lgpio python3-gpiozero python3-serial \
-  rpicam-apps util-linux-extra i2c-tools v4l-utils python3-venv python3-scipy \
-  python3-pil python3-pil.imagetk python3-tk python3-psutil python3-libgpiod
+[STORAGE CAP] Captures on disk: 0.6 MB (pending 0.6 MB, uploaded 0.0 MB) / cap 512 MB
+
+=== SWSTP UNIFIED SENSOR INIT ===
+[RTC] Scanning Linux kernel RTC subsystem (/sys/class/rtc)...
+[RTC] No kernel-managed RTC found matching '1-0068' in /sys/class/rtc — falling back to direct SMBus probe.
+[RTC] SMBus 1: No response from 0x68 (errno=121) — check SDA/SCL wiring and VCC (3.3 V) to RTC module.
+[RTC] ✘ DS3231 hardware NOT detected by any method.
+[RTC]   Run 'sudo i2cdetect -y 1' on the Pi:
+[RTC]     '68' → direct SMBus accessible (probe issue)
+[RTC]     'UU' → kernel holds device (check /sys/class/rtc)
+[RTC]     '--' → wiring fault or power missing
+[RTC]   Clock source: SYSTEM (Timezone: Asia/Kolkata) — software timestamps remain valid.
+[IMU] INIT FAILED — no responsive MPU sensor at 0x69 (will keep retrying)
+[IMU] MPU-6500 must have AD0 tied high (0x69); 0x68 is reserved for DS3231. (0x68 is not probed while I2C_RTC_PRESENT=True)
+[GNSS] Initializing receiver...
+[GNSS] Checking communication at 115200 baud...
+[GNSS] Receiver detected at 115200 baud.
+[GNSS] Baud rate configuration already correct.
+[GNSS] GNSS initialization successful.
+[GNSS] Configured u-blox receiver measurement rate: 5 Hz (200 ms)
+[LEDS] GPIO LED driver initialised.
+
+========================================================
+ SWSTP UNIFIED EDGE GATEWAY INITIALIZING (Raspberry Pi 4B)
+ Backend:          https://testsolidwasteapi.scipl.info.in
+ Mirror Backend:   https://testsolidwasteapi.scipl.info.in  (telemetry, evidence; raw GNSS goes ONLY here; camera excluded)
+ Device ID:        SWSTP-AMRMC-001
+ Raw GNSS Stream:  POST https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location @ 5.0Hz  (new API only)
+ ULB ID:           ULB_MH_AMRAVATI
+ Session ID:       DYNAMIC HARDWARE BIND
+ Timezone:         Asia/Kolkata (IST, UTC+05:30)
+ Motion Captures:  /home/solid-waste/MotionFull/swstp_edge/captures/motion
+ Litter Captures:  /home/solid-waste/MotionFull/swstp_edge/captures/litter
+ Litter Weights:   /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx
+ Litter Trigger:   every 5.0m (GNSS only)
+ Litter Detection: ENABLED
+ RTC:              FALLBACK (system clock) [SYSTEM]
+ IMU:              FAULT
+ GNSS:             u-blox MAX-M10S reader started (/dev/serial0 @ 115200 baud)
+========================================================
+
+[SESSION LOG] Logging to: /home/solid-waste/MotionFull/swstp_edge/logs/sessions/2026-12-10_17-28-21_SWSTP-AMRMC-001.json
+[1:05:00.213440535] [8913]  INFO Camera camera_manager.cpp:340 libcamera v0.8.0+rpt20261104
+[1:05:00.236436145] [8931]  WARN CameraSensorProperties camera_sensor_properties.cpp:626 No static properties available for 'imx708_wide'
+[1:05:00.236486569] [8931]  WARN CameraSensorProperties camera_sensor_properties.cpp:628 Please consider updating the camera sensor properties database
+[1:05:00.236584789] [8931]  INFO RPI pipeline_base.cpp:1144 Using configuration file '/usr/share/libcamera/pipeline/rpi/vc4/rpi_apps.yaml'
+[1:05:00.263358258] [8931]  INFO IPAProxy ipa_proxy.cpp:184 Using tuning file /usr/share/libcamera/ipa/rpi/vc4/imx708_wide.json
+[1:05:00.268298438] [8931]  WARN CameraSensor camera_sensor_legacy.cpp:518 'imx708_wide': No sensor delays found in static properties. Assuming unverified defaults.
+[1:05:00.268902643] [8931]  INFO Camera camera_manager.cpp:223 Adding camera '/base/soc/i2c0mux/i2c@1/imx708@1a' for pipeline handler rpi/vc4
+[1:05:00.268929716] [8931]  INFO RPI vc4.cpp:445 Registered camera /base/soc/i2c0mux/i2c@1/imx708@1a to Unicam device /dev/media3 and ISP device /dev/media0
+[GNSS] Primary GNSS stream locked: u-blox MAX-M10S on /dev/serial0 @ 115200 baud
+[IMX708] Libcamera native auto-detection active (standard rpicam-hello behavior).
+[1:05:00.280696338] [8913]  INFO Camera camera.cpp:1216 configuring streams: (0) 960x540-BGR888/SMPTE170M/Rec709/None/Full (1) 4608x2592-SRGGB10_CSI2P/RAW
+[1:05:00.281220657] [8931]  INFO RPI vc4.cpp:620 Sensor: /base/soc/i2c0mux/i2c@1/imx708@1a - Selected sensor format: 4608x2592-SRGGB10_1X10/RAW - Selected unicam format: 4608x2592-pRAA/RAW
+[IMX708] Dynamic AWB mode updated to: AUTO (runtime ISP update, no camera restart)
+[IMX708] Initialized successfully (960x540 @ 30.0 fps, PDAF: continuous, AWB: Auto, RB swap: True)
+[CAMERA] Active: imx708_wide (Camera Module 3) on 'imx708' (960x540 @ 30.0 FPS | Autofocus: Continuous (PDAF))
+[POWER] Power & Battery supervisor thread running.
+
+=================================================================
+ [HARDWARE] GPS MODULE (MAX-M10S) -> STREAM DETECTED
+            u-blox MAX-M10S NMEA serial stream active.
+=================================================================
+
+[ROI] Restored Area of Interest (4 pts) from /home/solid-waste/MotionFull/swstp_edge/roi_polygon.json
+[ROI] Same polygon used as Area of Disinterest for litter detection.
+[LOCATION AUDIT] Logging every live_location packet to /home/solid-waste/MotionFull/swstp_edge/logs/location_audit/2026-12-10_17-28-22_SWSTP-AMRMC-001.csv
+[RAW GNSS STREAM] Worker started @ 5.0 Hz -> https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location (new API only; old API not used)
+[RAW GNSS STREAM] No GNSS fix (NO_FIX, 0 sats) - holding location uploads until a fix (skipped so far: 1)
+[LEDS] Boot splash complete.
+[IMU] Unavailable (no responsive MPU sensor at 0x69; MPU-6500 must have AD0 tied high (0x69); 0x68 is reserved for DS3231.) — retrying every 5s (attempt 1)
+[RTC] DS3231 still not responding — retrying every 10s (attempt 1).
+qt.qpa.plugin: Could not find the Qt platform plugin "wayland" in "/home/solid-waste/MotionFull/swstp_edge/venv/lib/python3.13/site-packages/cv2/qt/plugins"
+[SETUP] Entering startup ROI/AoD configuration screen.
+[SETUP] Press Enter/Space to use saved polygon, or draw a new one.
+
+[ROI/AoD SETUP] Startup polygon configuration:
+  Setup display: 1280×720  (camera capture: 960×540)
+  The same polygon is used as Motion ROI and Litter AoD.
+  • Left-click  : place a new point
+  • Right-click : undo last point
+  • C key       : clear and start fresh
+  • W key       : cycle AWB white balance mode (Auto → Daylight → Cloudy → Indoor → Fluorescent)
+  • V key       : toggle Red/Blue color channel swap
+  • Enter/Space : confirm new polygon (need ≥3 pts), or keep saved polygon
+  • Esc         : skip — use current saved polygon as-is
+
+
+=================================================================
+ [HARDWARE] AUTH FAILED -> REJECTED
+            Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
+=================================================================
+
+[AUTH HOLD] Evidence upload waiting: Device 'SWSTP-AMRMC-001' — backend rejected device (HTTP 401). Captures remain safely in local backup.
+[ROI/AoD SETUP] Using saved polygon (4 pts). Proceeding.
+[SETUP] ROI/AoD confirmed: 4 pts. Starting detection loop.
+
+[LITTER] Engine initializing — weights: /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx
+[LITTER] Distance trigger: 5.0m (GNSS only | clock fallback disabled) | Output: /home/solid-waste/MotionFull/swstp_edge/captures/litter
+[INIT] Unified Edge Gateway running.
+  Controls: [t] Toggle Camera | [r] Plot ROI/AoD | [v] Toggle Colors | [c] Clear | [q] Quit
+
+[LEDS] System READY: Camera & motion engine running.
+[LITTER TRIGGER] ⚠️  GNSS hardware fix lost. Distance trigger paused (clock fallback disabled).
+[DETECTOR] Loaded /home/solid-waste/MotionFull/swstp_edge/weights/best.onnx via ONNX Runtime (CPU, 4 threads)
+[LITTER] YOLO model loaded and ready.
+
+=================================================================
+ [HARDWARE] AUTH FAILED -> REJECTED
+            Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
+=================================================================
+
+
+[AUTH NOTE] Device 'SWSTP-AMRMC-001' not yet bound to an online session: backend rejected device (HTTP 401) Retrying every 10s.
+
