@@ -1,119 +1,168 @@
-Task: port the SWSTP Unified Edge Gateway from the legacy backend (https://solidwasteapi.scipl.info.in) to the NTIS platform backend (https://testsolidwasteapi.scipl.info.in).
+SWSTP EDGE DEVICE → NTIS BACKEND: NETWORK CONTRACT (branch test_api)
+=====================================================================
 
-Device ID: SWSTP-AMRMC-001 (Raspberry Pi 4B, Python). Change only the backend client, auth and config layers. Do not touch GNSS parsing, camera capture, ROI, motion or litter detection, LEDs or local storage.
+Device ID   : SWSTP-AMRMC-001   (used exactly as-is in every URL)
+Base URL    : https://testsolidwasteapi.scipl.info.in
+Auth        : none. No login, no session, no sessionId, no Authorization / Bearer header.
+API key     : optional. If configured, sent as "X-Device-ApiKey: <key>" ONLY on
+              POST /api/telemetry/ingest-batch. Currently NOT configured.
+Mirror      : disabled (only one backend is called).
+Clock       : Pi system clock (NTP), timestamps in IST (+05:30).
 
-Current failure (from the device log):
+---------------------------------------------------------------------
+1. BINDING PROBE (informational only, never blocks uploads)
+---------------------------------------------------------------------
+GET /api/devices/SWSTP-AMRMC-001/live_location
+Headers : Accept: application/json
+Timeout : 10 s
 
+Device reads the response as:
+  200                                            → BOUND. Re-probe every 300 s.
+  404 {"device_id":..,"fix":false,"status":"NO_FIX"} → UNBOUND. Re-probe every 60 s.
+  429                                            → global slow-down (see section 6).
+  other / timeout                                → backoff 5, 10, 20 … max 300 s.
+A 404 from POST live_location also triggers a re-probe within 60 s.
 
-[HARDWARE] AUTH FAILED -> REJECTED  Backend rejected device 'SWSTP-AMRMC-001': HTTP 401 (network OK).
-[AUTH HOLD] Evidence upload waiting ... backend rejected device (HTTP 401)
-[AUTH NOTE] Device not yet bound to an online session ... Retrying every 10s.
-[RAW GNSS STREAM] -> POST https://testsolidwasteapi.scipl.info.in/api/SWSTP-AMRMC-001/live_location
-[RAW GNSS STREAM] No GNSS fix (NO_FIX, 0 sats) - holding location uploads until a fix
-Step 0: Map the legacy contract first (report before editing)
-Search the codebase for the auth / session-bind / "online session" call and every place a backend URL is built. Produce a table with:
+---------------------------------------------------------------------
+2. LIVE LOCATION
+---------------------------------------------------------------------
+POST /api/devices/SWSTP-AMRMC-001/live_location
+Headers : Content-Type: application/json
+Timeout : 5 s
+Rate    : max 1 per second. Latest-wins: if a send is slow, older packets are
+          replaced, never queued.
 
-endpoint, method, headers (API key, bearer token, signature) and body;
-how any returned session ID or token is stored and reused;
-which features are gated on the bind succeeding.
-Show this table before making changes. Sections 1–5 replace it.
+Body example:
+{
+  "deviceId":       "SWSTP-AMRMC-001",
+  "latitude":       20.93201234,
+  "longitude":      77.75231234,
+  "altitudeMeters": 343.2,            // may be null
+  "speedKmh":       12.5,             // 0.0 if unknown
+  "headingDegrees": 88.0,             // may be null
+  "gpsOnline":      true,
+  "isGpsFixValid":  true,
+  "satelliteCount": 11,
+  "cameraOnline":   true,
+  "ignitionStatus": null,             // no ignition sensor on this device
+  "batteryVoltage": null,             // no battery ADC on this device
+  "deviceHealth":   "OK",             // "OK" | "ON_BACKUP_BATTERY" | "LOW_BATTERY"
+  "timestamp":      "2026-12-10T18:20:32.281+05:30"
+}
 
-1. Authentication model change (main fix for the 401)
-The new backend has no device login, token issuance or session-bind endpoint. Every endpoint the device needs is anonymous. The 401 comes from the legacy bind call hitting an endpoint that doesn't serve devices.
+Never sent when: no valid fix, latitude or longitude missing, lat/lon = 0,0,
+out of range, or timestamp without an offset. Such packets are logged locally only.
 
-Remove the session-bind handshake as a gate. Location, camera and other uploads must never wait for a session or token. Remove the AUTH HOLD / AUTH NOTE gating, or set the state permanently to "bound".
-Stop sending session IDs and bearer tokens to the new backend. They're ignored on the device endpoints, so this is tidiness rather than a fix.
-Replace "bind" with a binding probe (read-only, safe to repeat): GET /api/devices/SWSTP-AMRMC-001/live_location
-200: the device is mapped to a vehicle and a live-status row exists. Treat as BOUND.
-404 with body {"device_id":..., "fix":false, "status":"NO_FIX"}: either the device isn't mapped server-side, or it's mapped but has no live row yet. Treat as UNBOUND, non-blocking. Keep posting location anyway, because the first successful post creates the live row. Re-probe every 60 s.
-429: the server rate limiter is on. Reduce the request rate (see section 4) and back off.
-Any other status: network or server problem. Use exponential backoff.
-Optional device key, for forward compatibility. Read DEVICE_API_KEY from config. If it's set, send the header X-Device-ApiKey: <key>, only on /api/telemetry/ingest and /api/telemetry/ingest-batch. The server doesn't enforce it today. If enforcement is turned on later, a wrong key does not return 401. It returns HTTP 200 with "rejectedCount" > 0 and an errors entry Unauthorized device key for '<id>'. Detect that case explicitly.
-2. Base URL and mirror
-Set BACKEND = https://testsolidwasteapi.scipl.info.in. Make it one config value so switching back to production is a one-line change.
-The mirror backend is now the same host. Disable the mirror so packets aren't sent twice.
-3. Endpoint mapping (legacy → new)
-Function	New endpoint	Auth	Notes
-Session bind / auth	none; use the probe in section 1.3	—	Remove the gate
-Raw GNSS / live location	POST /api/devices/{deviceId}/live_location	none	Path change: add /devices/. /api/{deviceId}/live_location doesn't exist (404).
-Telemetry, single (alternative)	POST /api/telemetry/ingest	optional X-Device-ApiKey	Same body. Returns {acceptedCount, rejectedCount, errors}.
-Telemetry, batch (alternative)	POST /api/telemetry/ingest-batch, body {"packets":[...]}	optional X-Device-ApiKey	Use this to send 5 Hz data as one request every 1–2 s
-Camera live frames	POST /api/camera/{deviceId}/frame	none	Raw JPEG body
-Camera viewer demand	GET /api/camera/{deviceId}/stream/status	none	Returns {"streaming": true/false}
-Evidence (motion and litter captures)	no equivalent yet	—	Keep the local backup and queue. Never block on it. Log "evidence endpoint not available on NTIS backend".
-Report any legacy endpoint found in Step 0 that has no row here as UNMAPPED. Don't invent a URL for it.
+Response handling:
+  2xx → OK
+  400 → packet dropped and logged
+  401 → logged (URL / headers / body), pause 60 s
+  403 → logged, pause 60 s
+  404 → UNBOUND, keeps posting
+  429 → global slow-down
+  5xx / timeout → backoff 1, 2, 4 … max 60 s
 
-4. Live location payload and rate
-Keys must be camelCase names. Case doesn't matter, but snake_case and short keys are silently ignored.
+---------------------------------------------------------------------
+3. TELEMETRY
+---------------------------------------------------------------------
+POST /api/telemetry/ingest-batch
+Headers : Content-Type: application/json   (+ X-Device-ApiKey if configured)
+Timeout : 8 s
+Rate    : 1 request every 5 s. Each batch holds 5 Hz samples, normally ~25 packets,
+          max 50 per request.
+(/api/telemetry/ingest, the single-packet endpoint, is not used.)
 
-
+Body:
 {
   "deviceId": "SWSTP-AMRMC-001",
-  "latitude": 20.93741,
-  "longitude": 77.77962,
-  "altitudeMeters": 342.1,
-  "speedKmh": 12.4,
-  "headingDegrees": 87.0,
-  "gpsOnline": true,
-  "isGpsFixValid": true,
-  "satelliteCount": 11,
-  "cameraOnline": true,
-  "ignitionStatus": true,
-  "batteryVoltage": 12.6,
-  "deviceHealth": "Good",
-  "timestamp": "2026-12-10T17:28:22.123+05:30"
+  "packets": [
+    {
+      "deviceId":  "SWSTP-AMRMC-001",
+      "seq":       1234,                    // increasing sequence number
+      "ts":        "2026-12-10T18:20:32",   // IST wall clock, NO offset (see open items)
+      "epoch":     1797160232281,           // ms since Unix epoch (UTC)
+      "uptime":    1797160232281,
+      "lat":       20.93201234,   "lon": 77.75231234,   // null when no fix
+      "alt":       343.2,  "spd": 12.5,  "hdg": 88.0,
+      "sats":      11,     "hdop": 0.8,  "fix": true,
+      "snapped":   false,  "safe_zone": false,  "loc_src": "gnss",
+      "accel_mag": 9.81,   "roll": 0.5,  "pitch": -1.2,  "yaw": 45.0,
+      "temp_c":    38.5,   "imu_ok": true,
+      "clk_src":   "ntp",  "pwr_src": "MAIN",  "low_batt": false,
+      "dumping_side": "none", "dumpingSide": "none"
+    }
+  ]
 }
-Rename legacy keys:
-lat → latitude
-lon / lng → longitude
-speed / speed_kmh → speedKmh
-course_deg / heading → headingDegrees
-altitude / altitude_m → altitudeMeters
-fix → isGpsFixValid
-sats → satelliteCount
-device_id → deviceId
-Critical: if latitude or longitude is missing or misnamed, the server stores 0,0 with no error, because 0 is in the valid range. Add a client-side guard: never send a packet without both keys, and never send one without a valid fix.
-timestamp must be ISO-8601 with an offset (+05:30 or Z). A timestamp without an offset is read in the server's local timezone.
-Responses on /api/devices/{id}/live_location:
-200: accepted. The body is the live record, in both snake_case and camelCase.
-404 "No active solid waste vehicle matched": device not mapped. Handle it like UNBOUND in section 1.3.
-400: coordinates out of range or malformed JSON. Drop the packet and log it.
-Rate:
-Each post to live_location is a synchronous database write. Send 1 Hz, or batch the 5 Hz samples through /api/telemetry/ingest-batch every 1–2 s.
-Keep total requests from the device (location + camera + probes) under 100 per minute. If the server's rate limiter is on, that's the per-IP limit, and going over it returns 429.
-5. Camera frames
-Send POST /api/camera/SWSTP-AMRMC-001/frame with header Content-Type: image/jpeg.
-The body is the raw JPEG. It must start with FF D8 FF and be under 2 MB.
-960×540 at quality ~70.
-Poll GET /api/camera/SWSTP-AMRMC-001/stream/status every 5 s. Upload frames only while "streaming": true. That means a dashboard viewer is watching, and it keeps you inside the request budget.
-While streaming, 1–2 fps keeps the total under 100 requests per minute.
-If the backend team confirms the rate limiter is off, raise it to 3–5 fps.
-403 UNREGISTERED_DEVICE is a server-side mapping problem: the vehicle's ExternalDeviceId doesn't match. It isn't a credential failure. Log it and retry every 60 s.
-The device ID in the URL must be exactly SWSTP-AMRMC-001. The camera check compares the full string with no normalisation, so dashes matter.
-6. Status code handling to implement
-Code	Meaning on the new backend	Device action
-200	OK (for ingest, also check rejectedCount)	continue
-400	bad payload	drop and log
-403	camera device not registered (mapping)	log, retry every 60 s
-404	device not mapped, or no live row yet	keep posting location, re-probe every 60 s
-429	rate limit (100 requests/min per IP when enabled)	halve the request rate, back off
-401	can't come from any endpoint in section 3	log the full URL, the response headers and the body. Classify it: WWW-Authenticate: Bearer header = a legacy URL hit a JWT-protected endpoint (not ported); JSON body "Unauthorized access" = server-side exception; HTML page = IIS authentication
-5xx / timeout	server or proxy	exponential backoff, keep the local queue
-7. Prerequisites outside the device (don't code these, confirm them with the backend team)
-SWM.DeviceRegistry: DeviceCode = 'SWSTP-AMRMC-001', IsActive = 1, MarkedForDeletion = 0. This is already done.
-An active SWM.VehicleAssignment linking that device to the vehicle (IsActive = 1, AssignedTo NULL, MarkedForDeletion = 0).
-SWM.VehicleMaster.IsActive = 1 for that vehicle.
-SWM.VehicleMaster.ExternalDeviceId = 'SWSTP-AMRMC-001'. Only the camera needs this; location works through VehicleAssignment.
-Whether RateLimiting:Enabled is on for the deployed backend.
-Pre-flight check: GET https://testsolidwasteapi.scipl.info.in/api/devices/SWSTP-AMRMC-001/live_location must return 200, or a 404 with "status":"NO_FIX". A 401 or HTML response means the deployed build differs from the expected one. Stop and report.
-8. Hardware notes (not blocking the port, but blocking data)
-GNSS has 0 satellites. The device holds every location upload until it gets a fix, so even with all the fixes above nothing posts until the antenna has a clear sky view. Test outdoors.
-The RTC DS3231 isn't detected at 0x68. Check SDA, SCL and 3.3 V. Enable NTP so the system clock and the timestamps are correct.
-The MPU-6500 isn't detected at 0x69. Tie AD0 high.
-9. Acceptance criteria
-The boot log has no AUTH FAILED, AUTH HOLD or AUTH NOTE lines. The probe logs BOUND (200), or UNBOUND (404), and uploads continue either way.
-After a GNSS fix, the location audit CSV shows HTTP 200 for each POST /api/devices/SWSTP-AMRMC-001/live_location. No packet has 0,0 coordinates and every timestamp has an offset.
-Total device requests stay under 100 per minute, and there are no 429s.
-With a viewer open on the dashboard, stream/status returns true and frame posts return 200 with "stored": true. With no viewer, no frames are sent.
-Evidence captures queue locally and never block other uploads.
-Deliver a summary: each legacy endpoint, its replacement, anything left UNMAPPED, and the config keys you changed.
+
+Expected reply: {"acceptedCount": n, "rejectedCount": n, "errors": [...]}
+  200 with rejectedCount > 0 → logged. "Unauthorized device key for '<id>'" is
+                               flagged specifically.
+  400 → batch dropped
+  401 / 403 / 404 → pause 60 s, batch kept
+  429 → global slow-down, batch kept
+  5xx / timeout → backoff 2, 4 … max 120 s. Batch kept and resent
+                  (up to 600 packets buffered).
+
+---------------------------------------------------------------------
+4. LIVE CAMERA (on demand only)
+---------------------------------------------------------------------
+GET /api/camera/SWSTP-AMRMC-001/stream/status
+Headers : Accept: application/json
+Timeout : 5 s
+Rate    : every 5 s
+Expected: {"deviceId":"SWSTP-AMRMC-001","streaming":true|false}
+
+POST /api/camera/SWSTP-AMRMC-001/frame        (only while streaming = true)
+Headers : Content-Type: image/jpeg
+Body    : raw JPEG bytes (not multipart). 960x540, quality 70 (lowered to 50/35 if
+          needed to stay < 2 MB). Always starts with FF D8 FF.
+Timeout : 5 s
+Rate    : 1 fps (configurable up to 2 fps)
+
+Response handling:
+  2xx → OK
+  400 → frame dropped
+  401 / 403 (incl. UNREGISTERED_DEVICE) / 404 → stop frames, retry after 60 s
+  429 → global slow-down
+  5xx / timeout → backoff 1, 2, 4 … max 60 s
+
+---------------------------------------------------------------------
+5. NOT CALLED ON NTIS (legacy, no mapping)
+---------------------------------------------------------------------
+POST /api/sessions/start-hardware-session   → replaced by the probe (section 1)
+POST /api/evidence/upload                   → no NTIS endpoint. Evidence images stay
+                                              queued on the device and are not uploaded.
+GET  /api/admin/ulbs, /api/gis/houses, /api/gis/roads, /api/gis/safe-zones
+                                            → return 401 on NTIS; device uses local data
+GET  /api/officer/sessions                  → not used
+
+---------------------------------------------------------------------
+6. REQUEST RATE
+---------------------------------------------------------------------
+No viewer : ~85 requests/min
+            (location 60 + telemetry 12 + stream/status 12 + probe ≤1)
+Viewer    : + 60 requests/min of frames at 1 fps (120 at 2 fps)
+Device cap: 95 requests/min, excluding camera frames.
+On any 429: all request rates are halved (down to 1/8), and all requests pause for
+            Retry-After seconds (30 s if the header is absent). After 120 s without a
+            429 the rate doubles back, up to normal.
+
+---------------------------------------------------------------------
+7. OPEN ITEMS: PLEASE CONFIRM
+---------------------------------------------------------------------
+a) GET /api/devices/SWSTP-AMRMC-001/live_location hung > 30 s with no response
+   (tested 2026-12-10). Expected 200 or 404 NO_FIX. stream/status on the same host
+   answered 200 at once.
+b) Is SWSTP-AMRMC-001 registered for the camera and linked to an active
+   solid-waste vehicle?
+c) Telemetry packet format: is it accepted as above? Is "deviceId" (top level and
+   per packet) how you identify the device without a session? Any required fields
+   missing?
+d) Telemetry "ts" has no UTC offset ("epoch" is exact UTC ms). Should "ts" carry
+   +05:30, or is "epoch" enough?
+e) Is a device API key required for ingest? If yes, what is the key for this device?
+f) live_location: is null OK for ignitionStatus / batteryVoltage /
+   altitudeMeters / headingDegrees? What deviceHealth values do you expect?
+g) Rate limit: what is the per-device limit, and does it count camera frames? With a
+   viewer watching, the device exceeds 100 requests/min (see section 6).
+h) Is an evidence/image upload endpoint planned for NTIS?
