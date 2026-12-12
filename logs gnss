@@ -1,168 +1,97 @@
-SWSTP EDGE DEVICE → NTIS BACKEND: NETWORK CONTRACT (branch test_api)
-=====================================================================
+TASK
+Update our vehicle GPS tracker firmware/gateway so it sends location data to a new API. Read the existing code first and find where location data is built and sent. Change only that part. Do not change camera upload, GPS reading or other features.
 
-Device ID   : SWSTP-AMRMC-001   (used exactly as-is in every URL)
-Base URL    : https://testsolidwasteapi.scipl.info.in
-Auth        : none. No login, no session, no sessionId, no Authorization / Bearer header.
-API key     : optional. If configured, sent as "X-Device-ApiKey: <key>" ONLY on
-              POST /api/telemetry/ingest-batch. Currently NOT configured.
-Mirror      : disabled (only one backend is called).
-Clock       : Pi system clock (NTP), timestamps in IST (+05:30).
+WHAT CHANGES
+- Stop using: POST <SERVER_BASE_URL>/api/devices/{deviceId}/live_location
+- Use for live data: POST <SERVER_BASE_URL>/api/telemetry/ingest
+- Use for several packets at once: POST <SERVER_BASE_URL>/api/telemetry/ingest-batch
+- The device ID now goes in the JSON body, not in the URL.
+- Never send to the old and new APIs together. The live map would ignore the old API's data.
 
----------------------------------------------------------------------
-1. BINDING PROBE (informational only, never blocks uploads)
----------------------------------------------------------------------
-GET /api/devices/SWSTP-AMRMC-001/live_location
-Headers : Accept: application/json
-Timeout : 10 s
+CONFIGURATION
+Keep these configurable, not hardcoded: server base URL, device ID, send interval.
+Each device must use its own registered ID, for example SWSTP-ARMRC-001.
+Use the final server URL directly. Do not rely on HTTP redirects.
 
-Device reads the response as:
-  200                                            → BOUND. Re-probe every 300 s.
-  404 {"device_id":..,"fix":false,"status":"NO_FIX"} → UNBOUND. Re-probe every 60 s.
-  429                                            → global slow-down (see section 6).
-  other / timeout                                → backoff 5, 10, 20 … max 300 s.
-A 404 from POST live_location also triggers a re-probe within 60 s.
+REQUEST
+Header: Content-Type: application/json
+No login or token is needed at present.
 
----------------------------------------------------------------------
-2. LIVE LOCATION
----------------------------------------------------------------------
-POST /api/devices/SWSTP-AMRMC-001/live_location
-Headers : Content-Type: application/json
-Timeout : 5 s
-Rate    : max 1 per second. Latest-wins: if a send is slow, older packets are
-          replaced, never queued.
-
-Body example:
+Body for /ingest:
 {
-  "deviceId":       "SWSTP-AMRMC-001",
-  "latitude":       20.93201234,
-  "longitude":      77.75231234,
-  "altitudeMeters": 343.2,            // may be null
-  "speedKmh":       12.5,             // 0.0 if unknown
-  "headingDegrees": 88.0,             // may be null
-  "gpsOnline":      true,
-  "isGpsFixValid":  true,
-  "satelliteCount": 11,
-  "cameraOnline":   true,
-  "ignitionStatus": null,             // no ignition sensor on this device
-  "batteryVoltage": null,             // no battery ADC on this device
-  "deviceHealth":   "OK",             // "OK" | "ON_BACKUP_BATTERY" | "LOW_BATTERY"
-  "timestamp":      "2026-12-10T18:20:32.281+05:30"
+  "deviceId": "SWSTP-ARMRC-001",
+  "latitude": 20.9561562,
+  "longitude": 77.7637791,
+  "speedKmh": 18.5,
+  "headingDegrees": 90,
+  "gpsOnline": true,
+  "isGpsFixValid": true,
+  "timestamp": "2026-12-12T06:30:00Z"
 }
 
-Never sent when: no valid fix, latitude or longitude missing, lat/lon = 0,0,
-out of range, or timestamp without an offset. Such packets are logged locally only.
+Optional fields, only if the device really measures them:
+altitudeMeters (number), satelliteCount (integer), ignitionStatus (true/false), batteryVoltage (number), fuelPercentage (number), cameraOnline (true/false)
 
-Response handling:
-  2xx → OK
-  400 → packet dropped and logged
-  401 → logged (URL / headers / body), pause 60 s
-  403 → logged, pause 60 s
-  404 → UNBOUND, keeps posting
-  429 → global slow-down
-  5xx / timeout → backoff 1, 2, 4 … max 60 s
+Do not send operationalStatus or currentTripId. The server works these out.
 
----------------------------------------------------------------------
-3. TELEMETRY
----------------------------------------------------------------------
-POST /api/telemetry/ingest-batch
-Headers : Content-Type: application/json   (+ X-Device-ApiKey if configured)
-Timeout : 8 s
-Rate    : 1 request every 5 s. Each batch holds 5 Hz samples, normally ~25 packets,
-          max 50 per request.
-(/api/telemetry/ingest, the single-packet endpoint, is not used.)
+FIELD RULES
+1. Use the exact field names above. Do not send lat, lng, lon, speed, heading or device_id. The server ignores unknown names without an error, and a missing latitude/longitude is saved as 0,0.
+2. latitude and longitude must be decimal degrees. Convert NMEA ddmm.mmmm values first.
+3. speedKmh must be in km/h. Knots x 1.852, or m/s x 3.6.
+4. headingDegrees is 0-360 from true north. Leave it out if the heading is not reliable, such as when the vehicle is stopped.
+5. timestamp is the time of the GPS reading, in UTC, ending with Z. Do not send IST.
+6. Make sure the device clock is correct before sending. If one packet has a future time, the server ignores later live positions until that time passes.
 
-Body:
+WHEN THERE IS NO GPS FIX
+- Never send 0,0.
+- If a last known position exists, send it with gpsOnline=false and isGpsFixValid=false.
+- If there is no known position yet, do not send a packet.
+
+SEND INTERVAL (recommended defaults)
+- Moving: every 1 second.
+- Stopped: every 10 to 30 seconds.
+- Keep sending while the vehicle is stopped. After 10 minutes without data, it is treated as not live.
+
+RESPONSE HANDLING
+A successful response looks like this:
+{ "acceptedCount": 1, "rejectedCount": 0, "errors": [], "processedAtUtc": "..." }
+
+- HTTP 200 alone does not mean success. An unregistered device ID also returns 200, with rejectedCount = 1.
+- Treat a packet as delivered only when acceptedCount covers it.
+- If rejectedCount is above 0, log the errors list. Do not keep retrying the same packet.
+- HTTP 400: the payload is wrong. Log it and do not retry.
+- Timeout, network error, HTTP 429 or 5xx: retry with increasing delays (for example 2, 5, 15, 30 seconds). Retries must not block new GPS readings.
+
+NO NETWORK
+- Store packets on the device with their original timestamps. Use a size limit and drop the oldest when full.
+- When the network returns, send live packets first. Then send stored packets oldest first through /ingest-batch, up to 100 per request.
+- Add "isReplay": true and a "replayBatchId" to stored packets. Use one new GUID per batch.
+- If a batch is only partly accepted, do not resend the whole batch. The server does not remove duplicates.
+
+Body for /ingest-batch:
 {
-  "deviceId": "SWSTP-AMRMC-001",
   "packets": [
     {
-      "deviceId":  "SWSTP-AMRMC-001",
-      "seq":       1234,                    // increasing sequence number
-      "ts":        "2026-12-10T18:20:32",   // IST wall clock, NO offset (see open items)
-      "epoch":     1797160232281,           // ms since Unix epoch (UTC)
-      "uptime":    1797160232281,
-      "lat":       20.93201234,   "lon": 77.75231234,   // null when no fix
-      "alt":       343.2,  "spd": 12.5,  "hdg": 88.0,
-      "sats":      11,     "hdop": 0.8,  "fix": true,
-      "snapped":   false,  "safe_zone": false,  "loc_src": "gnss",
-      "accel_mag": 9.81,   "roll": 0.5,  "pitch": -1.2,  "yaw": 45.0,
-      "temp_c":    38.5,   "imu_ok": true,
-      "clk_src":   "ntp",  "pwr_src": "MAIN",  "low_batt": false,
-      "dumping_side": "none", "dumpingSide": "none"
+      "deviceId": "SWSTP-ARMRC-001",
+      "latitude": 20.9561,
+      "longitude": 77.7637,
+      "speedKmh": 18,
+      "timestamp": "2026-12-12T06:30:00Z",
+      "isReplay": true,
+      "replayBatchId": "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
     }
   ]
 }
 
-Expected reply: {"acceptedCount": n, "rejectedCount": n, "errors": [...]}
-  200 with rejectedCount > 0 → logged. "Unauthorized device key for '<id>'" is
-                               flagged specifically.
-  400 → batch dropped
-  401 / 403 / 404 → pause 60 s, batch kept
-  429 → global slow-down, batch kept
-  5xx / timeout → backoff 2, 4 … max 120 s. Batch kept and resent
-                  (up to 600 packets buffered).
+TESTS
+1. A normal packet returns acceptedCount = 1.
+2. A wrong device ID is logged as a failure even though HTTP is 200.
+3. GET <SERVER_BASE_URL>/api/devices/{deviceId}/live_location shows the sent position, and utc_timestamp matches the sent time. Do not use is_live for this check.
+4. With no GPS fix, 0,0 is never sent.
+5. After a network loss, stored packets are sent with their original timestamps.
+6. No code still calls POST .../live_location.
 
----------------------------------------------------------------------
-4. LIVE CAMERA (on demand only)
----------------------------------------------------------------------
-GET /api/camera/SWSTP-AMRMC-001/stream/status
-Headers : Accept: application/json
-Timeout : 5 s
-Rate    : every 5 s
-Expected: {"deviceId":"SWSTP-AMRMC-001","streaming":true|false}
-
-POST /api/camera/SWSTP-AMRMC-001/frame        (only while streaming = true)
-Headers : Content-Type: image/jpeg
-Body    : raw JPEG bytes (not multipart). 960x540, quality 70 (lowered to 50/35 if
-          needed to stay < 2 MB). Always starts with FF D8 FF.
-Timeout : 5 s
-Rate    : 1 fps (configurable up to 2 fps)
-
-Response handling:
-  2xx → OK
-  400 → frame dropped
-  401 / 403 (incl. UNREGISTERED_DEVICE) / 404 → stop frames, retry after 60 s
-  429 → global slow-down
-  5xx / timeout → backoff 1, 2, 4 … max 60 s
-
----------------------------------------------------------------------
-5. NOT CALLED ON NTIS (legacy, no mapping)
----------------------------------------------------------------------
-POST /api/sessions/start-hardware-session   → replaced by the probe (section 1)
-POST /api/evidence/upload                   → no NTIS endpoint. Evidence images stay
-                                              queued on the device and are not uploaded.
-GET  /api/admin/ulbs, /api/gis/houses, /api/gis/roads, /api/gis/safe-zones
-                                            → return 401 on NTIS; device uses local data
-GET  /api/officer/sessions                  → not used
-
----------------------------------------------------------------------
-6. REQUEST RATE
----------------------------------------------------------------------
-No viewer : ~85 requests/min
-            (location 60 + telemetry 12 + stream/status 12 + probe ≤1)
-Viewer    : + 60 requests/min of frames at 1 fps (120 at 2 fps)
-Device cap: 95 requests/min, excluding camera frames.
-On any 429: all request rates are halved (down to 1/8), and all requests pause for
-            Retry-After seconds (30 s if the header is absent). After 120 s without a
-            429 the rate doubles back, up to normal.
-
----------------------------------------------------------------------
-7. OPEN ITEMS: PLEASE CONFIRM
----------------------------------------------------------------------
-a) GET /api/devices/SWSTP-AMRMC-001/live_location hung > 30 s with no response
-   (tested 2026-12-10). Expected 200 or 404 NO_FIX. stream/status on the same host
-   answered 200 at once.
-b) Is SWSTP-AMRMC-001 registered for the camera and linked to an active
-   solid-waste vehicle?
-c) Telemetry packet format: is it accepted as above? Is "deviceId" (top level and
-   per packet) how you identify the device without a session? Any required fields
-   missing?
-d) Telemetry "ts" has no UTC offset ("epoch" is exact UTC ms). Should "ts" carry
-   +05:30, or is "epoch" enough?
-e) Is a device API key required for ingest? If yes, what is the key for this device?
-f) live_location: is null OK for ignitionStatus / batteryVoltage /
-   altitudeMeters / headingDegrees? What deviceHealth values do you expect?
-g) Rate limit: what is the per-device limit, and does it count camera frames? With a
-   viewer watching, the device exceeds 100 requests/min (see section 6).
-h) Is an evidence/image upload endpoint planned for NTIS?
+WHEN FINISHED, REPORT
+- Files changed and what changed in each.
+- One real request and response from a test device.
+- Anything in the existing code that could not follow these rules, and why.
